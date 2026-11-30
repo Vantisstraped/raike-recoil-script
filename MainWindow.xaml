@@ -279,29 +279,10 @@
                     <DockPanel x:Name="PageGames" Visibility="Collapsed">
                         <StackPanel DockPanel.Dock="Top">
                             <TextBlock Text="Games" Style="{StaticResource H1}" FontSize="30"/>
-                            <TextBlock Text="Each game has its own 4 profiles. Preset values are starting points, so tune them to your sensitivity."
+                            <TextBlock Text="Pick the game you're playing to load its 4 profiles. Preset values are starting points, so tune them to your sensitivity."
                                        Style="{StaticResource Desc}" FontSize="15"/>
-                            <Border Style="{StaticResource Rule}" Margin="0,16,0,12"/>
-                            <Grid Margin="0,0,0,10">
-                                <StackPanel>
-                                    <TextBlock Text="Only work in games" Style="{StaticResource H2}"/>
-                                    <TextBlock Text="Pull only while a game from this list is the active window." Style="{StaticResource Desc}" Margin="0,1,0,0"/>
-                                </StackPanel>
-                                <ToggleButton x:Name="OnlyGamesSwitch" Style="{StaticResource Switch}" HorizontalAlignment="Right" VerticalAlignment="Center" Click="Option_Click"/>
-                            </Grid>
-                            <Grid>
-                                <StackPanel>
-                                    <TextBlock Text="Switch automatically" Style="{StaticResource H2}"/>
-                                    <TextBlock Text="Load the profiles for whichever game you're playing." Style="{StaticResource Desc}" Margin="0,1,0,0"/>
-                                </StackPanel>
-                                <ToggleButton x:Name="AutoSwitchSwitch" Style="{StaticResource Switch}" HorizontalAlignment="Right" VerticalAlignment="Center" Click="Option_Click"/>
-                            </Grid>
-                            <Border Style="{StaticResource Rule}" Margin="0,14,0,12"/>
+                            <Border Style="{StaticResource Rule}" Margin="0,16,0,14"/>
                         </StackPanel>
-                        <Grid DockPanel.Dock="Bottom" Margin="0,10,0,0" x:Name="AddGameRow" Visibility="Collapsed">
-                            <TextBlock x:Name="AddGameNote" Style="{StaticResource Desc}" VerticalAlignment="Center" Margin="0,0,170,0"/>
-                            <Button x:Name="AddGameButton" Style="{StaticResource FieldButton}" HorizontalAlignment="Right" Click="AddGame_Click"/>
-                        </Grid>
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                             <StackPanel x:Name="GameList"/>
                         </ScrollViewer>

@@ -39,8 +39,6 @@ public sealed class Settings
 
     public List<Game> Games { get; set; } = [];
     public string SelectedGame { get; set; } = General;
-    public bool OnlyInGames { get; set; } = true;
-    public bool AutoSwitch { get; set; } = true;
 
     public bool RequireRmb { get; set; }
     public bool VerticalOn { get; set; } = true;

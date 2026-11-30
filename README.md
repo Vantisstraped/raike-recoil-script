@@ -16,8 +16,7 @@ All versions are on the [Releases page](https://github.com/Vantisstraped/raike-r
 - Pull strength and horizontal pull (fractional pixels are carried over, so 0.5 px works)
 - Tick interval and start delay
 - Vertical and horizontal control switches, and an "only while aiming" mode (right mouse held)
-- **Games:** starting profiles for Rainbow Six Siege, Call of Duty, Apex Legends, Valorant, Counter-Strike 2, Fortnite, Rust, PUBG, Escape from Tarkov, Battlefield 2042, Overwatch 2, The Finals, Marvel Rivals and Roblox, plus an "add the game I just played" button
-- **Only work in games:** pulls only while a listed game is the active window, and switches to that game's profiles automatically
+- **Games:** pick a game to load its starting profiles. Included: Rainbow Six Siege, Call of Duty, Apex Legends, Valorant, Counter-Strike 2, Fortnite, Rust, PUBG, Escape from Tarkov, Battlefield 2042, Overwatch 2, The Finals, Marvel Rivals and Roblox
 - 4 profiles per game, one per gun
 - **Updates:** checks this repo's releases on launch, and the update button downloads and restarts into the new version
 - Optional beep on toggle and keep-on-top

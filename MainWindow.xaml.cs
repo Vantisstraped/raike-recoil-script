@@ -6,7 +6,6 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Threading;
 
 namespace RaikeRecoil;
 
@@ -14,28 +13,13 @@ public partial class MainWindow : Window
 {
     private readonly Settings _s = Settings.Load();
     private readonly RecoilEngine _engine = new();
-    private readonly DispatcherTimer _watch = new() { Interval = TimeSpan.FromMilliseconds(400) };
-    private readonly uint _ownPid = (uint)Environment.ProcessId;
-    private readonly Dictionary<uint, string> _procNames = [];
-    private readonly Dictionary<string, (RadioButton Row, TextBlock Running)> _gameRows = [];
+    private readonly Dictionary<string, RadioButton> _gameRows = [];
 
     private bool _loading = true;
     private bool _binding;
     private bool _pulling;
-    private string? _detectedGame;   // listed game currently in front
-    private string? _lastApp;        // last unlisted app in front, offered on the Games page
     private ReleaseInfo? _release;
     private bool _updating;
-    private int _watchTicks;
-
-    private static readonly HashSet<string> NotGames = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "explorer", "ShellExperienceHost", "StartMenuExperienceHost", "SearchHost", "SearchApp", "LockApp",
-        "ApplicationFrameHost", "TextInputHost", "Taskmgr", "SystemSettings", "WindowsTerminal", "powershell",
-        "pwsh", "cmd", "conhost", "chrome", "msedge", "firefox", "opera", "brave", "Discord", "Spotify", "steam",
-        "steamwebhelper", "EpicGamesLauncher", "Battle.net", "Code", "devenv", "claude", "Claude", "obs64",
-        "NVIDIA Overlay", "notepad", "RaikeRecoil",
-    };
 
     private static readonly Brush Off = Frozen(0x6E, 0x6E, 0x76);
     private static readonly Brush Armed = Frozen(0xFF, 0x2A, 0x31);
@@ -63,13 +47,9 @@ public partial class MainWindow : Window
         HorizSwitch.IsChecked = _s.HorizontalOn;
         BeepSwitch.IsChecked = _s.Beep;
         TopSwitch.IsChecked = _s.TopMost;
-        OnlyGamesSwitch.IsChecked = _s.OnlyInGames;
-        AutoSwitchSwitch.IsChecked = _s.AutoSwitch;
         Topmost = _s.TopMost;
         _engine.RequireRmb = _s.RequireRmb;
         _engine.ToggleVk = _s.ToggleVk;
-        _engine.OnlyInGames = _s.OnlyInGames;
-        RescanGames();
         SettingsPath.Text = Settings.FilePath;
         AboutVersion.Text = $"Version {Updater.CurrentText}";
 
@@ -81,10 +61,7 @@ public partial class MainWindow : Window
 
         PreviewKeyDown += OnPreviewKeyDown;
         PreviewMouseDown += OnPreviewMouseDown;
-        Closing += (_, _) => { _watch.Stop(); _s.Save(); _engine.Dispose(); };
-
-        _watch.Tick += (_, _) => WatchForeground();
-        _watch.Start();
+        Closing += (_, _) => { _s.Save(); _engine.Dispose(); };
         Loaded += async (_, _) => { await Task.Delay(1500); await CheckForUpdates(quiet: true); };
     }
 
@@ -109,38 +86,22 @@ public partial class MainWindow : Window
         _gameRows.Clear();
         foreach (var g in _s.Games)
         {
-            var title = new TextBlock { Text = g.Name, Style = (Style)FindResource("H2") };
-            var running = new TextBlock
-            {
-                Text = "In game",
-                Margin = new Thickness(10, 1, 0, 0),
-                FontFamily = (FontFamily)FindResource("UI"),
-                FontSize = 12.5,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = (Brush)FindResource("RedBright"),
-                VerticalAlignment = VerticalAlignment.Center,
-                Visibility = Visibility.Collapsed,
-            };
-            var line = new StackPanel { Orientation = Orientation.Horizontal };
-            line.Children.Add(title);
-            line.Children.Add(running);
-
             var desc = new TextBlock
             {
-                Text = g.IsAnyApp ? "Any app. Used when no listed game is open." : string.Join(", ", g.Processes.Select(p => p + ".exe")),
+                Text = string.Join(" · ", g.Profiles.Select(p => p.Name)),
                 Style = (Style)FindResource("Desc"),
                 Margin = new Thickness(0, 1, 110, 0),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 TextWrapping = TextWrapping.NoWrap,
             };
             var content = new StackPanel();
-            content.Children.Add(line);
+            content.Children.Add(new TextBlock { Text = g.Name, Style = (Style)FindResource("H2") });
             content.Children.Add(desc);
 
             var row = new RadioButton { Style = (Style)FindResource("GameRow"), Tag = g.Name, Content = content };
             row.Checked += GameRow_Checked;
             GameList.Children.Add(row);
-            _gameRows[g.Name] = (row, running);
+            _gameRows[g.Name] = row;
         }
     }
 
@@ -163,90 +124,12 @@ public partial class MainWindow : Window
         var was = _loading;
         _loading = true;
         var game = _s.Selected;
-        if (_gameRows.TryGetValue(game.Name, out var r)) r.Row.IsChecked = true;
+        if (_gameRows.TryGetValue(game.Name, out var r)) r.IsChecked = true;
         ((RadioButton)FindName($"Profile{game.Slot}")).IsChecked = true;
         GameBadge.Text = game.Name;
         ProfilesDesc.Text = $"Profiles for {game.Name}. Changes on Home and Settings save to the active one.";
         _loading = was;
         LoadProfile();
-    }
-
-    private void WatchForeground()
-    {
-        uint pid = Native.ForegroundProcessId();
-        if (pid == 0 || pid == _ownPid) return; // keep the last state while our window is in front
-
-        if (!_procNames.TryGetValue(pid, out var proc))
-        {
-            try { proc = Process.GetProcessById((int)pid).ProcessName; }
-            catch { proc = ""; }
-            if (_procNames.Count > 256) _procNames.Clear();
-            _procNames[pid] = proc;
-        }
-
-        var game = _s.Games.FirstOrDefault(g => !g.IsAnyApp && g.Matches(proc));
-        string? detected = game?.Name;
-
-        if (game is null && proc.Length > 0 && !NotGames.Contains(proc) && _lastApp != proc)
-        {
-            _lastApp = proc;
-            UpdateAddGameRow();
-        }
-
-        if (game is not null) _engine.AddGamePid(pid);
-        if (++_watchTicks % 8 == 0) RescanGames();
-
-        if (detected != _detectedGame)
-        {
-            if (_detectedGame is not null && _gameRows.TryGetValue(_detectedGame, out var oldRow))
-                oldRow.Running.Visibility = Visibility.Collapsed;
-            if (detected is not null && _gameRows.TryGetValue(detected, out var newRow))
-                newRow.Running.Visibility = Visibility.Visible;
-            _detectedGame = detected;
-        }
-
-        if (game is not null && _s.AutoSwitch && game.Name != _s.SelectedGame) SelectGame(game.Name);
-        UpdateStatus();
-    }
-
-    /// <summary>
-    /// Finds the process IDs of every running listed game, off the UI thread. The engine checks the
-    /// foreground window against this set on every loop pass, so switching into a game is instant.
-    /// </summary>
-    private void RescanGames()
-    {
-        var names = _s.Games.SelectMany(g => g.Processes).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        Task.Run(() =>
-        {
-            var pids = new HashSet<uint>();
-            foreach (var p in Process.GetProcesses())
-            {
-                try { if (names.Contains(p.ProcessName)) pids.Add((uint)p.Id); }
-                catch { /* process exited mid-scan */ }
-                finally { p.Dispose(); }
-            }
-            _engine.SetGamePids(pids);
-        });
-    }
-
-    private void UpdateAddGameRow()
-    {
-        bool show = _lastApp is not null && !_s.Games.Any(g => g.Matches(_lastApp));
-        AddGameRow.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        if (!show) return;
-        AddGameNote.Text = $"Game not listed? The last app you used was {_lastApp}.exe.";
-        AddGameButton.Content = $"Add {_lastApp}";
-    }
-
-    private void AddGame_Click(object sender, RoutedEventArgs e)
-    {
-        if (_lastApp is null || _s.Games.Any(g => g.Matches(_lastApp))) return;
-        var name = _s.Games.Any(g => g.Name == _lastApp) ? _lastApp + ".exe" : _lastApp;
-        _s.Games.Add(new Game { Name = name, Processes = [_lastApp], Custom = true, Profiles = Presets.Generic() });
-        BuildGameList();
-        SelectGame(name);
-        UpdateAddGameRow();
-        RescanGames();
     }
 
     // ---------- profile / sliders ----------
@@ -333,10 +216,8 @@ public partial class MainWindow : Window
     {
         if (StatusValue is null) return;
         bool on = MainSwitch.IsChecked == true;
-        bool waiting = on && _s.OnlyInGames && _detectedGame is null;
 
         if (!on) Set(Off, "Off");
-        else if (waiting) Set(Off, "Waiting for game");
         else if (_pulling) Set(Pulling, "Pulling");
         else Set(Armed, "Ready");
 
@@ -345,7 +226,6 @@ public partial class MainWindow : Window
 
         var key = _s.ToggleVk == 0 ? "" : $" Press {KeyName(_s.ToggleVk)} to toggle.";
         HomeHint.Text = !on ? "Pulls your aim down while you hold fire." + key
-            : waiting ? "Waiting for a game from the Games list." + key
             : (_s.RequireRmb ? "Hold right and left mouse to pull." : "Hold left mouse in game to pull.") + key;
 
         void Set(Brush b, string text)
@@ -365,10 +245,7 @@ public partial class MainWindow : Window
         _s.HorizontalOn = HorizSwitch.IsChecked == true;
         _s.Beep = BeepSwitch.IsChecked == true;
         _s.TopMost = TopSwitch.IsChecked == true;
-        _s.OnlyInGames = OnlyGamesSwitch.IsChecked == true;
-        _s.AutoSwitch = AutoSwitchSwitch.IsChecked == true;
         _engine.RequireRmb = _s.RequireRmb;
-        _engine.OnlyInGames = _s.OnlyInGames;
         Topmost = _s.TopMost;
         PushToEngine();
         UpdateStatus();
