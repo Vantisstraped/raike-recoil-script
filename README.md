@@ -4,6 +4,12 @@ An external recoil-control app for Windows. While it's on and you hold left mous
 
 ![preview](preview.png)
 
+## Download
+
+**[Download RaikeRecoil.exe (v1.1.0)](https://github.com/Vantisstraped/raike-recoil-script/releases/download/v1.1.0/RaikeRecoil.exe)**
+
+All versions are on the [Releases page](https://github.com/Vantisstraped/raike-recoil-script/releases). Needs the [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0). Just download the exe and run it, there's nothing to install.
+
 ## Features
 
 - On/off switch, plus a rebindable toggle key (default **F6**, also works with mouse 3/4/5)
