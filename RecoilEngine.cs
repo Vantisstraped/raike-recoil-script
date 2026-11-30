@@ -16,8 +16,23 @@ public sealed class RecoilEngine : IDisposable
     public volatile bool Enabled;
     public volatile bool RequireRmb;
     public volatile bool HotkeyPaused;
-    /// <summary>False while "only in games" is on and no listed game is in front.</summary>
-    public volatile bool Allowed = true;
+    /// <summary>When on, pull only while one of the game processes is the foreground window.</summary>
+    public volatile bool OnlyInGames;
+    /// <summary>True when the foreground window belongs to a known game process (last loop pass).</summary>
+    public volatile bool InGame;
+    public bool Allowed => !OnlyInGames || InGame;
+
+    // Process IDs of running games. Replaced wholesale, never mutated, so the loop can read it lock-free.
+    private volatile HashSet<uint> _gamePids = [];
+
+    public void SetGamePids(HashSet<uint> pids) => _gamePids = pids;
+
+    public void AddGamePid(uint pid)
+    {
+        var cur = _gamePids;
+        if (cur.Contains(pid)) return;
+        _gamePids = new HashSet<uint>(cur) { pid };
+    }
     public volatile int ToggleVk = 0x75;
 
     private double _pull = 3, _horizontal;
@@ -55,18 +70,48 @@ public sealed class RecoilEngine : IDisposable
             double accX = 0, accY = 0, nextTick = 0;
             bool holding = false, pulling = false, hotkeyWasDown = false;
 
+            // Diagnostics: RAIKE_BENCH=<file> logs how many loop passes run per second.
+            string? bench = Environment.GetEnvironmentVariable("RAIKE_BENCH");
+            long loops = 0;
+            double benchMark = 0;
+            uint benchFg = 0;
+            bool benchAllowed = Allowed;
+            void Log(string line) { try { System.IO.File.AppendAllText(bench!, line + "\n"); } catch { } }
+
             while (_running)
             {
+                if (bench is not null)
+                {
+                    loops++;
+                    double t = clock.Elapsed.TotalMilliseconds;
+                    if (t - benchMark >= 2000)
+                    {
+                        Log($"{t:0}ms loops/s={loops * 1000 / (t - benchMark):0}");
+                        loops = 0;
+                        benchMark = t;
+                    }
+                    uint fgNow = Native.ForegroundProcessId();
+                    if (fgNow != benchFg) { Log($"{t:0}ms foreground pid {fgNow}"); benchFg = fgNow; }
+                    bool allowedNow = !OnlyInGames || _gamePids.Contains(fgNow);
+                    if (allowedNow != benchAllowed) { Log($"{t:0}ms allowed={allowedNow}"); benchAllowed = allowedNow; }
+                }
+
                 // Hotkey, edge-triggered.
                 int vk = ToggleVk;
                 bool hk = vk != 0 && Native.IsDown(vk);
                 if (hk && !hotkeyWasDown && !HotkeyPaused) ToggleRequested?.Invoke();
                 hotkeyWasDown = hk;
 
-                bool want = Enabled && Allowed
+                // Checked every pass so switching into a game is picked up within a couple of ms.
+                uint fg = Native.ForegroundProcessId();
+                bool inGame = _gamePids.Contains(fg);
+                InGame = inGame;
+                bool allowed = !OnlyInGames || inGame;
+
+                bool want = Enabled && allowed
+                    && fg != _pid // never drag our own sliders
                     && Native.IsDown(Native.VK_LBUTTON)
-                    && (!RequireRmb || Native.IsDown(Native.VK_RBUTTON))
-                    && !Native.ForegroundIsProcess(_pid); // never drag our own sliders
+                    && (!RequireRmb || Native.IsDown(Native.VK_RBUTTON));
 
                 double now = clock.Elapsed.TotalMilliseconds;
                 double pull, horiz;

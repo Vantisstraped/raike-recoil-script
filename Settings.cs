@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace RaikeRecoil;
 
@@ -25,8 +26,8 @@ public sealed class Game
     public int Slot { get; set; }
     public Profile[] Profiles { get; set; } = [];
 
-    public Profile Current => Profiles[Math.Clamp(Slot, 0, Profiles.Length - 1)];
-    public bool IsAnyApp => Processes.Length == 0;
+    [JsonIgnore] public Profile Current => Profiles[Math.Clamp(Slot, 0, Profiles.Length - 1)];
+    [JsonIgnore] public bool IsAnyApp => Processes.Length == 0;
 
     public bool Matches(string process) =>
         Processes.Any(p => string.Equals(p, process, StringComparison.OrdinalIgnoreCase));
@@ -52,8 +53,8 @@ public sealed class Settings
     public Profile[]? Profiles { get; set; }
     public int? Slot { get; set; }
 
-    public Game Selected => Games.FirstOrDefault(g => g.Name == SelectedGame) ?? Games[0];
-    public Profile Current => Selected.Current;
+    [JsonIgnore] public Game Selected => Games.FirstOrDefault(g => g.Name == SelectedGame) ?? Games[0];
+    [JsonIgnore] public Profile Current => Selected.Current;
 
     public static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RaikeRecoil");
     public static string FilePath => Path.Combine(Dir, "settings.json");

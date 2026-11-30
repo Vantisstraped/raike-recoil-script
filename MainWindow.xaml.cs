@@ -26,6 +26,7 @@ public partial class MainWindow : Window
     private string? _lastApp;        // last unlisted app in front, offered on the Games page
     private ReleaseInfo? _release;
     private bool _updating;
+    private int _watchTicks;
 
     private static readonly HashSet<string> NotGames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -67,7 +68,8 @@ public partial class MainWindow : Window
         Topmost = _s.TopMost;
         _engine.RequireRmb = _s.RequireRmb;
         _engine.ToggleVk = _s.ToggleVk;
-        _engine.Allowed = !_s.OnlyInGames;
+        _engine.OnlyInGames = _s.OnlyInGames;
+        RescanGames();
         SettingsPath.Text = Settings.FilePath;
         AboutVersion.Text = $"Version {Updater.CurrentText}";
 
@@ -191,7 +193,8 @@ public partial class MainWindow : Window
             UpdateAddGameRow();
         }
 
-        _engine.Allowed = !_s.OnlyInGames || game is not null;
+        if (game is not null) _engine.AddGamePid(pid);
+        if (++_watchTicks % 8 == 0) RescanGames();
 
         if (detected != _detectedGame)
         {
@@ -204,6 +207,26 @@ public partial class MainWindow : Window
 
         if (game is not null && _s.AutoSwitch && game.Name != _s.SelectedGame) SelectGame(game.Name);
         UpdateStatus();
+    }
+
+    /// <summary>
+    /// Finds the process IDs of every running listed game, off the UI thread. The engine checks the
+    /// foreground window against this set on every loop pass, so switching into a game is instant.
+    /// </summary>
+    private void RescanGames()
+    {
+        var names = _s.Games.SelectMany(g => g.Processes).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Task.Run(() =>
+        {
+            var pids = new HashSet<uint>();
+            foreach (var p in Process.GetProcesses())
+            {
+                try { if (names.Contains(p.ProcessName)) pids.Add((uint)p.Id); }
+                catch { /* process exited mid-scan */ }
+                finally { p.Dispose(); }
+            }
+            _engine.SetGamePids(pids);
+        });
     }
 
     private void UpdateAddGameRow()
@@ -223,6 +246,7 @@ public partial class MainWindow : Window
         BuildGameList();
         SelectGame(name);
         UpdateAddGameRow();
+        RescanGames();
     }
 
     // ---------- profile / sliders ----------
@@ -309,7 +333,7 @@ public partial class MainWindow : Window
     {
         if (StatusValue is null) return;
         bool on = MainSwitch.IsChecked == true;
-        bool waiting = on && !_engine.Allowed;
+        bool waiting = on && _s.OnlyInGames && _detectedGame is null;
 
         if (!on) Set(Off, "Off");
         else if (waiting) Set(Off, "Waiting for game");
@@ -344,7 +368,7 @@ public partial class MainWindow : Window
         _s.OnlyInGames = OnlyGamesSwitch.IsChecked == true;
         _s.AutoSwitch = AutoSwitchSwitch.IsChecked == true;
         _engine.RequireRmb = _s.RequireRmb;
-        _engine.Allowed = !_s.OnlyInGames || _detectedGame is not null;
+        _engine.OnlyInGames = _s.OnlyInGames;
         Topmost = _s.TopMost;
         PushToEngine();
         UpdateStatus();
