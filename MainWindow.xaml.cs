@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace RaikeRecoil;
 
@@ -13,9 +14,27 @@ public partial class MainWindow : Window
 {
     private readonly Settings _s = Settings.Load();
     private readonly RecoilEngine _engine = new();
+    private readonly DispatcherTimer _watch = new() { Interval = TimeSpan.FromMilliseconds(400) };
+    private readonly uint _ownPid = (uint)Environment.ProcessId;
+    private readonly Dictionary<uint, string> _procNames = [];
+    private readonly Dictionary<string, (RadioButton Row, TextBlock Running)> _gameRows = [];
+
     private bool _loading = true;
     private bool _binding;
     private bool _pulling;
+    private string? _detectedGame;   // listed game currently in front
+    private string? _lastApp;        // last unlisted app in front, offered on the Games page
+    private ReleaseInfo? _release;
+    private bool _updating;
+
+    private static readonly HashSet<string> NotGames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "explorer", "ShellExperienceHost", "StartMenuExperienceHost", "SearchHost", "SearchApp", "LockApp",
+        "ApplicationFrameHost", "TextInputHost", "Taskmgr", "SystemSettings", "WindowsTerminal", "powershell",
+        "pwsh", "cmd", "conhost", "chrome", "msedge", "firefox", "opera", "brave", "Discord", "Spotify", "steam",
+        "steamwebhelper", "EpicGamesLauncher", "Battle.net", "Code", "devenv", "claude", "Claude", "obs64",
+        "NVIDIA Overlay", "notepad", "RaikeRecoil",
+    };
 
     private static readonly Brush Off = Frozen(0x6E, 0x6E, 0x76);
     private static readonly Brush Armed = Frozen(0xFF, 0x2A, 0x31);
@@ -32,6 +51,7 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
+        Updater.CleanupOld();
         InitializeComponent();
 
         _engine.ToggleRequested += () => Dispatcher.BeginInvoke(() => MainSwitch.IsChecked = MainSwitch.IsChecked != true);
@@ -42,20 +62,28 @@ public partial class MainWindow : Window
         HorizSwitch.IsChecked = _s.HorizontalOn;
         BeepSwitch.IsChecked = _s.Beep;
         TopSwitch.IsChecked = _s.TopMost;
+        OnlyGamesSwitch.IsChecked = _s.OnlyInGames;
+        AutoSwitchSwitch.IsChecked = _s.AutoSwitch;
         Topmost = _s.TopMost;
         _engine.RequireRmb = _s.RequireRmb;
         _engine.ToggleVk = _s.ToggleVk;
+        _engine.Allowed = !_s.OnlyInGames;
         SettingsPath.Text = Settings.FilePath;
+        AboutVersion.Text = $"Version {Updater.CurrentText}";
 
-        ((RadioButton)FindName($"Profile{_s.Slot}")).IsChecked = true;
-        LoadProfile();
+        BuildGameList();
+        ShowSelectedGame();
         UpdateKeyLabels();
         _loading = false;
         UpdateStatus();
 
         PreviewKeyDown += OnPreviewKeyDown;
         PreviewMouseDown += OnPreviewMouseDown;
-        Closing += (_, _) => { _s.Save(); _engine.Dispose(); };
+        Closing += (_, _) => { _watch.Stop(); _s.Save(); _engine.Dispose(); };
+
+        _watch.Tick += (_, _) => WatchForeground();
+        _watch.Start();
+        Loaded += async (_, _) => { await Task.Delay(1500); await CheckForUpdates(quiet: true); };
     }
 
     // ---------- navigation ----------
@@ -63,10 +91,138 @@ public partial class MainWindow : Window
     private void Nav_Checked(object sender, RoutedEventArgs e)
     {
         if (PageHome is null) return; // during InitializeComponent
-        PageHome.Visibility = NavHome.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        PageSettings.Visibility = NavSettings.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        PageProfiles.Visibility = NavProfiles.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        PageAbout.Visibility = NavAbout.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        static Visibility V(RadioButton b) => b.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageHome.Visibility = V(NavHome);
+        PageGames.Visibility = V(NavGames);
+        PageSettings.Visibility = V(NavSettings);
+        PageProfiles.Visibility = V(NavProfiles);
+        PageAbout.Visibility = V(NavAbout);
+    }
+
+    // ---------- games ----------
+
+    private void BuildGameList()
+    {
+        GameList.Children.Clear();
+        _gameRows.Clear();
+        foreach (var g in _s.Games)
+        {
+            var title = new TextBlock { Text = g.Name, Style = (Style)FindResource("H2") };
+            var running = new TextBlock
+            {
+                Text = "In game",
+                Margin = new Thickness(10, 1, 0, 0),
+                FontFamily = (FontFamily)FindResource("UI"),
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = (Brush)FindResource("RedBright"),
+                VerticalAlignment = VerticalAlignment.Center,
+                Visibility = Visibility.Collapsed,
+            };
+            var line = new StackPanel { Orientation = Orientation.Horizontal };
+            line.Children.Add(title);
+            line.Children.Add(running);
+
+            var desc = new TextBlock
+            {
+                Text = g.IsAnyApp ? "Any app. Used when no listed game is open." : string.Join(", ", g.Processes.Select(p => p + ".exe")),
+                Style = (Style)FindResource("Desc"),
+                Margin = new Thickness(0, 1, 110, 0),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                TextWrapping = TextWrapping.NoWrap,
+            };
+            var content = new StackPanel();
+            content.Children.Add(line);
+            content.Children.Add(desc);
+
+            var row = new RadioButton { Style = (Style)FindResource("GameRow"), Tag = g.Name, Content = content };
+            row.Checked += GameRow_Checked;
+            GameList.Children.Add(row);
+            _gameRows[g.Name] = (row, running);
+        }
+    }
+
+    private void GameRow_Checked(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string name } && name != _s.SelectedGame) SelectGame(name);
+    }
+
+    private void SelectGame(string name)
+    {
+        _s.SelectedGame = name;
+        ShowSelectedGame();
+        UpdateStatus();
+        if (!_loading) _s.Save();
+    }
+
+    /// <summary>Points every page at the selected game's profiles.</summary>
+    private void ShowSelectedGame()
+    {
+        var was = _loading;
+        _loading = true;
+        var game = _s.Selected;
+        if (_gameRows.TryGetValue(game.Name, out var r)) r.Row.IsChecked = true;
+        ((RadioButton)FindName($"Profile{game.Slot}")).IsChecked = true;
+        GameBadge.Text = game.Name;
+        ProfilesDesc.Text = $"Profiles for {game.Name}. Changes on Home and Settings save to the active one.";
+        _loading = was;
+        LoadProfile();
+    }
+
+    private void WatchForeground()
+    {
+        uint pid = Native.ForegroundProcessId();
+        if (pid == 0 || pid == _ownPid) return; // keep the last state while our window is in front
+
+        if (!_procNames.TryGetValue(pid, out var proc))
+        {
+            try { proc = Process.GetProcessById((int)pid).ProcessName; }
+            catch { proc = ""; }
+            if (_procNames.Count > 256) _procNames.Clear();
+            _procNames[pid] = proc;
+        }
+
+        var game = _s.Games.FirstOrDefault(g => !g.IsAnyApp && g.Matches(proc));
+        string? detected = game?.Name;
+
+        if (game is null && proc.Length > 0 && !NotGames.Contains(proc) && _lastApp != proc)
+        {
+            _lastApp = proc;
+            UpdateAddGameRow();
+        }
+
+        _engine.Allowed = !_s.OnlyInGames || game is not null;
+
+        if (detected != _detectedGame)
+        {
+            if (_detectedGame is not null && _gameRows.TryGetValue(_detectedGame, out var oldRow))
+                oldRow.Running.Visibility = Visibility.Collapsed;
+            if (detected is not null && _gameRows.TryGetValue(detected, out var newRow))
+                newRow.Running.Visibility = Visibility.Visible;
+            _detectedGame = detected;
+        }
+
+        if (game is not null && _s.AutoSwitch && game.Name != _s.SelectedGame) SelectGame(game.Name);
+        UpdateStatus();
+    }
+
+    private void UpdateAddGameRow()
+    {
+        bool show = _lastApp is not null && !_s.Games.Any(g => g.Matches(_lastApp));
+        AddGameRow.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (!show) return;
+        AddGameNote.Text = $"Game not listed? The last app you used was {_lastApp}.exe.";
+        AddGameButton.Content = $"Add {_lastApp}";
+    }
+
+    private void AddGame_Click(object sender, RoutedEventArgs e)
+    {
+        if (_lastApp is null || _s.Games.Any(g => g.Matches(_lastApp))) return;
+        var name = _s.Games.Any(g => g.Name == _lastApp) ? _lastApp + ".exe" : _lastApp;
+        _s.Games.Add(new Game { Name = name, Processes = [_lastApp], Custom = true, Profiles = Presets.Generic() });
+        BuildGameList();
+        SelectGame(name);
+        UpdateAddGameRow();
     }
 
     // ---------- profile / sliders ----------
@@ -93,9 +249,8 @@ public partial class MainWindow : Window
 
     private void Profile_Checked(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { Tag: string tag }) return;
-        _s.Slot = int.Parse(tag, CultureInfo.InvariantCulture);
-        if (PullSlider is null) return;
+        if (sender is not FrameworkElement { Tag: string tag } || PullSlider is null || _s.Games.Count == 0) return;
+        _s.Selected.Slot = int.Parse(tag, CultureInfo.InvariantCulture);
         LoadProfile();
         UpdateStatus();
         if (!_loading) _s.Save();
@@ -127,10 +282,12 @@ public partial class MainWindow : Window
         IntervalValue.Text = $"{p.IntervalMs} ms";
         DelayValue.Text = $"{p.DelayMs} ms";
 
-        for (int i = 0; i < _s.Profiles.Length; i++)
+        var profiles = _s.Selected.Profiles;
+        for (int i = 0; i < profiles.Length; i++)
         {
-            var q = _s.Profiles[i];
+            var q = profiles[i];
             var side = q.Horizontal == 0 ? "no side pull" : $"{F1(Math.Abs(q.Horizontal))} px {(q.Horizontal > 0 ? "right" : "left")}";
+            ((TextBlock)FindName($"ProfileName{i}")).Text = q.Name;
             ((TextBlock)FindName($"ProfileSummary{i}")).Text =
                 $"{F1(q.Pull)} px down · {side} · every {q.IntervalMs} ms · {q.DelayMs} ms delay";
         }
@@ -151,30 +308,28 @@ public partial class MainWindow : Window
     private void UpdateStatus()
     {
         if (StatusValue is null) return;
+        bool on = MainSwitch.IsChecked == true;
+        bool waiting = on && !_engine.Allowed;
+
+        if (!on) Set(Off, "Off");
+        else if (waiting) Set(Off, "Waiting for game");
+        else if (_pulling) Set(Pulling, "Pulling");
+        else Set(Armed, "Ready");
+
         var p = _s.Current;
-        if (MainSwitch.IsChecked != true)
-        {
-            StatusDot.Fill = Off;
-            StatusValue.Text = "Off";
-            StatusValue.Foreground = Off;
-        }
-        else if (_pulling)
-        {
-            StatusDot.Fill = Pulling;
-            StatusValue.Text = "Pulling";
-            StatusValue.Foreground = Pulling;
-        }
-        else
-        {
-            StatusDot.Fill = Armed;
-            StatusValue.Text = "Ready";
-            StatusValue.Foreground = Armed;
-        }
+        GameBadge.Text = $"{_s.Selected.Name} · {p.Name}";
 
         var key = _s.ToggleVk == 0 ? "" : $" Press {KeyName(_s.ToggleVk)} to toggle.";
-        HomeHint.Text = MainSwitch.IsChecked == true
-            ? (_s.RequireRmb ? "Hold right and left mouse to pull." : "Hold left mouse in game to pull.") + key
-            : "Pulls your aim down while you hold fire." + key;
+        HomeHint.Text = !on ? "Pulls your aim down while you hold fire." + key
+            : waiting ? "Waiting for a game from the Games list." + key
+            : (_s.RequireRmb ? "Hold right and left mouse to pull." : "Hold left mouse in game to pull.") + key;
+
+        void Set(Brush b, string text)
+        {
+            StatusDot.Fill = b;
+            StatusValue.Foreground = b;
+            StatusValue.Text = text;
+        }
     }
 
     // ---------- switches ----------
@@ -186,11 +341,85 @@ public partial class MainWindow : Window
         _s.HorizontalOn = HorizSwitch.IsChecked == true;
         _s.Beep = BeepSwitch.IsChecked == true;
         _s.TopMost = TopSwitch.IsChecked == true;
+        _s.OnlyInGames = OnlyGamesSwitch.IsChecked == true;
+        _s.AutoSwitch = AutoSwitchSwitch.IsChecked == true;
         _engine.RequireRmb = _s.RequireRmb;
+        _engine.Allowed = !_s.OnlyInGames || _detectedGame is not null;
         Topmost = _s.TopMost;
         PushToEngine();
         UpdateStatus();
         _s.Save();
+    }
+
+    // ---------- updates ----------
+
+    private async Task CheckForUpdates(bool quiet)
+    {
+        if (_updating) return;
+        AboutUpdateButton.IsEnabled = false;
+        if (!quiet) UpdateStatus_("Checking GitHub…");
+        try
+        {
+            _release = await Updater.CheckAsync();
+            if (_release is null)
+            {
+                UpdateStatus_($"You're on the latest version (v{Updater.CurrentText}).");
+                AboutUpdateButton.Content = "Check again";
+                SideUpdateButton.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                var v = $"v{_release.Version.Major}.{_release.Version.Minor}.{_release.Version.Build}";
+                UpdateStatus_($"{v} is available. You have v{Updater.CurrentText}.");
+                AboutUpdateButton.Content = "Update now";
+                SideUpdateButton.Content = $"Update to {v}";
+                SideUpdateButton.Visibility = Visibility.Visible;
+            }
+        }
+        catch
+        {
+            if (!quiet) UpdateStatus_("Couldn't reach GitHub. Check your connection and try again.");
+        }
+        finally
+        {
+            AboutUpdateButton.IsEnabled = true;
+        }
+    }
+
+    private void UpdateStatus_(string text) => UpdateStatusText.Text = text;
+
+    private async void Update_Click(object sender, RoutedEventArgs e)
+    {
+        if (_updating) return;
+        if (_release is null)
+        {
+            await CheckForUpdates(quiet: false);
+            return;
+        }
+
+        _updating = true;
+        AboutUpdateButton.IsEnabled = SideUpdateButton.IsEnabled = false;
+        var progress = new Progress<int>(pct =>
+        {
+            SideUpdateButton.Content = $"Downloading {pct}%";
+            UpdateStatus_($"Downloading update… {pct}%");
+        });
+        try
+        {
+            await Updater.InstallAsync(_release, progress);
+            UpdateStatus_("Restarting…");
+            MainSwitch.IsChecked = false;
+            _s.Save();
+            Updater.Restart();
+            Application.Current.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            _updating = false;
+            AboutUpdateButton.IsEnabled = SideUpdateButton.IsEnabled = true;
+            SideUpdateButton.Content = "Retry update";
+            UpdateStatus_($"Update failed ({ex.Message}). You can also download it from the Releases page.");
+        }
     }
 
     // ---------- hotkey binding ----------

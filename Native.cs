@@ -61,6 +61,14 @@ internal static class Native
         SendInput(1, Buffer, InputSize);
     }
 
+    public static uint ForegroundProcessId()
+    {
+        var hwnd = GetForegroundWindow();
+        if (hwnd == IntPtr.Zero) return 0;
+        GetWindowThreadProcessId(hwnd, out var pid);
+        return pid;
+    }
+
     public static bool ForegroundIsProcess(uint pid)
     {
         var hwnd = GetForegroundWindow();

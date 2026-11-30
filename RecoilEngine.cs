@@ -16,6 +16,8 @@ public sealed class RecoilEngine : IDisposable
     public volatile bool Enabled;
     public volatile bool RequireRmb;
     public volatile bool HotkeyPaused;
+    /// <summary>False while "only in games" is on and no listed game is in front.</summary>
+    public volatile bool Allowed = true;
     public volatile int ToggleVk = 0x75;
 
     private double _pull = 3, _horizontal;
@@ -61,7 +63,7 @@ public sealed class RecoilEngine : IDisposable
                 if (hk && !hotkeyWasDown && !HotkeyPaused) ToggleRequested?.Invoke();
                 hotkeyWasDown = hk;
 
-                bool want = Enabled
+                bool want = Enabled && Allowed
                     && Native.IsDown(Native.VK_LBUTTON)
                     && (!RequireRmb || Native.IsDown(Native.VK_RBUTTON))
                     && !Native.ForegroundIsProcess(_pid); // never drag our own sliders

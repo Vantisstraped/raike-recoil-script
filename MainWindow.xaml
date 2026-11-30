@@ -45,6 +45,8 @@
                 </StackPanel>
 
                 <StackPanel DockPanel.Dock="Bottom" Margin="0,0,0,24">
+                    <Button x:Name="SideUpdateButton" Style="{StaticResource RedButton}" Margin="30,0,26,16"
+                            Visibility="Collapsed" Click="Update_Click"/>
                     <Border Style="{StaticResource Rule}" Margin="30,0,26,22"/>
                     <StackPanel Orientation="Horizontal" Margin="34,0,0,0">
                         <Ellipse x:Name="StatusDot" Width="11" Height="11" Fill="{StaticResource Red}" VerticalAlignment="Center"/>
@@ -56,6 +58,7 @@
 
                 <StackPanel Margin="0,44,0,0">
                     <RadioButton x:Name="NavHome" Style="{StaticResource Nav}" Content="Home" Tag="&#xEA8A;" IsChecked="True" Checked="Nav_Checked"/>
+                    <RadioButton x:Name="NavGames" Style="{StaticResource Nav}" Content="Games" Tag="&#xE7FC;" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavSettings" Style="{StaticResource Nav}" Content="Settings" Tag="&#xF8B0;" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavProfiles" Style="{StaticResource Nav}" Content="Profiles" Checked="Nav_Checked">
                         <RadioButton.Tag>
@@ -86,7 +89,13 @@
                     <StackPanel x:Name="PageHome">
                         <Grid>
                             <StackPanel>
-                                <TextBlock Text="Recoil Control" Style="{StaticResource H1}" FontSize="30"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="Recoil Control" Style="{StaticResource H1}" FontSize="30"/>
+                                    <Border CornerRadius="6" Background="{StaticResource Field}" Padding="10,4" Margin="14,4,0,0" VerticalAlignment="Center">
+                                        <TextBlock x:Name="GameBadge" FontFamily="{StaticResource UI}" FontSize="13" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource RedBright}"/>
+                                    </Border>
+                                </StackPanel>
                                 <TextBlock x:Name="HomeHint" Text="Pulls your aim down while you hold fire." Style="{StaticResource Desc}" FontSize="15"/>
                             </StackPanel>
                             <ToggleButton x:Name="MainSwitch" Style="{StaticResource Switch}" HorizontalAlignment="Right" VerticalAlignment="Center"
@@ -238,33 +247,65 @@
                     <!-- ===== Profiles ===== -->
                     <StackPanel x:Name="PageProfiles" Visibility="Collapsed">
                         <TextBlock Text="Profiles" Style="{StaticResource H1}" FontSize="30"/>
-                        <TextBlock Text="One setup per gun. Changes on Home and Settings save to the active profile." Style="{StaticResource Desc}" FontSize="15"/>
+                        <TextBlock x:Name="ProfilesDesc" Style="{StaticResource Desc}" FontSize="15"/>
                         <Border Style="{StaticResource Rule}" Margin="0,20,0,18"/>
                         <RadioButton x:Name="Profile0" Style="{StaticResource ProfileRow}" Tag="0" Checked="Profile_Checked">
                             <StackPanel>
-                                <TextBlock Text="Profile 1" Style="{StaticResource H2}"/>
+                                <TextBlock x:Name="ProfileName0" Style="{StaticResource H2}"/>
                                 <TextBlock x:Name="ProfileSummary0" Style="{StaticResource Desc}" Margin="0,2,0,0"/>
                             </StackPanel>
                         </RadioButton>
                         <RadioButton x:Name="Profile1" Style="{StaticResource ProfileRow}" Tag="1" Checked="Profile_Checked">
                             <StackPanel>
-                                <TextBlock Text="Profile 2" Style="{StaticResource H2}"/>
+                                <TextBlock x:Name="ProfileName1" Style="{StaticResource H2}"/>
                                 <TextBlock x:Name="ProfileSummary1" Style="{StaticResource Desc}" Margin="0,2,0,0"/>
                             </StackPanel>
                         </RadioButton>
                         <RadioButton x:Name="Profile2" Style="{StaticResource ProfileRow}" Tag="2" Checked="Profile_Checked">
                             <StackPanel>
-                                <TextBlock Text="Profile 3" Style="{StaticResource H2}"/>
+                                <TextBlock x:Name="ProfileName2" Style="{StaticResource H2}"/>
                                 <TextBlock x:Name="ProfileSummary2" Style="{StaticResource Desc}" Margin="0,2,0,0"/>
                             </StackPanel>
                         </RadioButton>
                         <RadioButton x:Name="Profile3" Style="{StaticResource ProfileRow}" Tag="3" Checked="Profile_Checked">
                             <StackPanel>
-                                <TextBlock Text="Profile 4" Style="{StaticResource H2}"/>
+                                <TextBlock x:Name="ProfileName3" Style="{StaticResource H2}"/>
                                 <TextBlock x:Name="ProfileSummary3" Style="{StaticResource Desc}" Margin="0,2,0,0"/>
                             </StackPanel>
                         </RadioButton>
                     </StackPanel>
+
+                    <!-- ===== Games ===== -->
+                    <DockPanel x:Name="PageGames" Visibility="Collapsed">
+                        <StackPanel DockPanel.Dock="Top">
+                            <TextBlock Text="Games" Style="{StaticResource H1}" FontSize="30"/>
+                            <TextBlock Text="Each game has its own 4 profiles. Preset values are starting points, so tune them to your sensitivity."
+                                       Style="{StaticResource Desc}" FontSize="15"/>
+                            <Border Style="{StaticResource Rule}" Margin="0,16,0,12"/>
+                            <Grid Margin="0,0,0,10">
+                                <StackPanel>
+                                    <TextBlock Text="Only work in games" Style="{StaticResource H2}"/>
+                                    <TextBlock Text="Pull only while a game from this list is the active window." Style="{StaticResource Desc}" Margin="0,1,0,0"/>
+                                </StackPanel>
+                                <ToggleButton x:Name="OnlyGamesSwitch" Style="{StaticResource Switch}" HorizontalAlignment="Right" VerticalAlignment="Center" Click="Option_Click"/>
+                            </Grid>
+                            <Grid>
+                                <StackPanel>
+                                    <TextBlock Text="Switch automatically" Style="{StaticResource H2}"/>
+                                    <TextBlock Text="Load the profiles for whichever game you're playing." Style="{StaticResource Desc}" Margin="0,1,0,0"/>
+                                </StackPanel>
+                                <ToggleButton x:Name="AutoSwitchSwitch" Style="{StaticResource Switch}" HorizontalAlignment="Right" VerticalAlignment="Center" Click="Option_Click"/>
+                            </Grid>
+                            <Border Style="{StaticResource Rule}" Margin="0,14,0,12"/>
+                        </StackPanel>
+                        <Grid DockPanel.Dock="Bottom" Margin="0,10,0,0" x:Name="AddGameRow" Visibility="Collapsed">
+                            <TextBlock x:Name="AddGameNote" Style="{StaticResource Desc}" VerticalAlignment="Center" Margin="0,0,170,0"/>
+                            <Button x:Name="AddGameButton" Style="{StaticResource FieldButton}" HorizontalAlignment="Right" Click="AddGame_Click"/>
+                        </Grid>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                            <StackPanel x:Name="GameList"/>
+                        </ScrollViewer>
+                    </DockPanel>
 
                     <!-- ===== About ===== -->
                     <StackPanel x:Name="PageAbout" Visibility="Collapsed">
@@ -279,7 +320,7 @@
                             </Grid>
                             <StackPanel Margin="20,0,0,0" VerticalAlignment="Center">
                                 <TextBlock Text="Raike Recoil Script" Style="{StaticResource H1}" FontSize="30"/>
-                                <TextBlock Text="Version 1.1" Style="{StaticResource Desc}" FontSize="15"/>
+                                <TextBlock x:Name="AboutVersion" Style="{StaticResource Desc}" FontSize="15"/>
                             </StackPanel>
                         </StackPanel>
                         <Border Style="{StaticResource Rule}" Margin="0,22,0,18"/>
@@ -294,6 +335,14 @@
                                 <TextBlock x:Name="SettingsPath" Style="{StaticResource Desc}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
                             </StackPanel>
                             <Button Style="{StaticResource FieldButton}" Content="Open folder" HorizontalAlignment="Right" VerticalAlignment="Center" Click="OpenFolder_Click"/>
+                        </Grid>
+                        <Grid Margin="0,16,0,0">
+                            <StackPanel Margin="0,0,170,0">
+                                <TextBlock Text="Updates" Style="{StaticResource H2}"/>
+                                <TextBlock x:Name="UpdateStatusText" Text="Checks GitHub for new releases." Style="{StaticResource Desc}"/>
+                            </StackPanel>
+                            <Button x:Name="AboutUpdateButton" Style="{StaticResource FieldButton}" Content="Check for updates"
+                                    HorizontalAlignment="Right" VerticalAlignment="Center" Click="Update_Click"/>
                         </Grid>
                     </StackPanel>
                 </Grid>

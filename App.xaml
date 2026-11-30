@@ -338,6 +338,96 @@
             </Setter>
         </Style>
 
+        <!-- compact game rows -->
+        <Style x:Key="GameRow" TargetType="RadioButton" BasedOn="{StaticResource ProfileRow}">
+            <Setter Property="GroupName" Value="games"/>
+            <Setter Property="Margin" Value="0,0,10,8"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="bd" Height="56" CornerRadius="10" Background="{StaticResource Panel}"
+                                BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="18,0">
+                            <Grid>
+                                <ContentPresenter VerticalAlignment="Center"/>
+                                <Border x:Name="badge" HorizontalAlignment="Right" VerticalAlignment="Center" CornerRadius="6"
+                                        Background="{StaticResource Red}" Padding="12,5" Visibility="Collapsed">
+                                    <TextBlock Text="Selected" FontFamily="{StaticResource UI}" FontSize="13" FontWeight="SemiBold" Foreground="White"/>
+                                </Border>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#18181C"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="bd" Property="BorderBrush" Value="{StaticResource Red}"/>
+                                <Setter TargetName="bd" Property="Background" Value="#1A0E10"/>
+                                <Setter TargetName="badge" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- thin dark scrollbar -->
+        <Style x:Key="ScrollThumb" TargetType="Thumb">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border x:Name="t" CornerRadius="3" Background="#34343A"/>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="t" Property="Background" Value="#4A4A52"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="ScrollBar">
+            <Setter Property="Width" Value="6"/>
+            <Setter Property="MinWidth" Value="6"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True">
+                            <Track.Thumb>
+                                <Thumb Style="{StaticResource ScrollThumb}"/>
+                            </Track.Thumb>
+                        </Track>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- solid red action button (update) -->
+        <Style x:Key="RedButton" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontFamily" Value="{StaticResource UI}"/>
+            <Setter Property="FontSize" Value="14.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Height="40" CornerRadius="8" Background="{StaticResource Red}" Padding="16,0">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{StaticResource RedBright}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="bd" Property="Background" Value="#5A1417"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- flat field-style button (key bind, open folder) -->
         <Style x:Key="FieldButton" TargetType="Button">
             <Setter Property="Cursor" Value="Hand"/>
